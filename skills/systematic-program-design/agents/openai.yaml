@@ -1,0 +1,5 @@
+interface:
+  display_name: "Systematic program design"
+  short_description: "Derive code from intent: purpose, signature, examples, template, wish list"
+policy:
+  allow_implicit_invocation: true
