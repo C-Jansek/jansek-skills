@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage="usage: check-each [--link <path>]... <base> -- <command> [<argument>...]
+
+Run a command on every commit after <base>, each in a clean export of that
+commit, in the same directory as you are in now. The checkout is not touched.
+--link shares an untracked path from the checkout, such as node_modules."
+
+links=()
+while [[ "${1:-}" == "--link" ]]; do
+  links+=("${2:?$usage}")
+  shift 2
+done
+if (( $# < 3 )) || [[ "$2" != "--" ]]; then
+  echo "$usage" >&2
+  exit 2
+fi
+base="$1"
+shift 2
+
+here="$(pwd -P)"
+top="$(git rev-parse --show-toplevel)"
+prefix="$(git rev-parse --show-prefix)"
+commits="$(git rev-list --reverse "$base..HEAD")"
+if [[ -z "$commits" ]]; then
+  echo "check-each: no commits after $base" >&2
+  exit 2
+fi
+work="$(mktemp -d "${TMPDIR:-/tmp}/check-each.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+failed=()
+for sha in $commits; do
+  name="$(git log -1 --format='%h %s' "$sha")"
+  printf '\n== %s\n' "$name"
+  rm -rf "$work/tree"
+  mkdir -p "$work/tree"
+  git -C "$top" archive "$sha" | tar -x -C "$work/tree"
+  if [[ ! -d "$work/tree/$prefix" ]]; then
+    echo "skipped: $prefix does not exist yet"
+    continue
+  fi
+  for link in ${links[@]+"${links[@]}"}; do
+    mkdir -p "$(dirname "$work/tree/$prefix$link")"
+    ln -s "$here/$link" "$work/tree/$prefix$link"
+  done
+  if (cd "$work/tree/$prefix" && "$@") > "$work/log" 2>&1; then
+    echo "ok"
+  else
+    tail -30 "$work/log"
+    failed+=("$name")
+  fi
+done
+
+if (( ${#failed[@]} > 0 )); then
+  printf '\nFailing commits:\n'
+  printf '  %s\n' "${failed[@]}"
+  exit 1
+fi
+printf '\nEvery commit passes on its own.\n'
