@@ -1,6 +1,6 @@
 ---
 name: merge-request
-description: Use when drafting a GitLab merge request title and body.
+description: Use when drafting the title and body of a merge request (GitLab) or pull request (GitHub).
 ---
 
 Prepare the merge request title and body for review with the user.

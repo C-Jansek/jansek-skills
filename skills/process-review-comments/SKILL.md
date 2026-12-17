@@ -1,14 +1,15 @@
 ---
 name: process-review-comments
-description: "Implement actionable code changes from merge request comments in separate commits, and report outstanding discussions."
+description: "Implement actionable code changes from merge request or pull request comments in separate commits, and report outstanding discussions."
 disable-model-invocation: true
 ---
 
-The user provides a link to a merge request. If not, stop and ask which merge request to process.
+The user provides a link to a merge request; on GitHub that is a pull request. If not, stop and ask which merge request to process.
 
-Use GitLab for CLI or API commands. 
-Do not push any changes or perform any write action to GitLab.
+Use the CLI or API of the host in the link: `glab` for GitLab, the `github` skill for GitHub.
+Do not push any changes or perform any write action to the host.
 Inspect the merge request and identify its source branch and unresolved review discussions.
+If the host refuses access to the review discussions, report that and ask the user to paste them.
 If there are no unresolved comments, inform the user and stop.
 
 If the working tree is not clean, stop and report this before switching branches.

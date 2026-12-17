@@ -32,14 +32,14 @@ Route agreed findings through the `implementation` skill, then repeat this step 
 Invoke the `acceptance-criteria` skill with the agreed criteria and actual changes.
 Pass its flows to the `verify-acceptance-criteria` skill.
 Review the outcome with the user.
-If criteria failed or remain unchecked, agree whether to fix and reverify or carry them as explicit limitations before preparing the MR.
+If criteria failed or remain unchecked, agree whether to fix and reverify or carry them as explicit limitations before preparing the merge request.
 
-### MR draft
+### Merge request draft
 
 Invoke the `merge-request` skill with the issue, final diff, test results, and acceptance outcomes.
 Review the draft with the user and post only after approval.
 
 ## Outcome
 
-Report the implementation result, review and acceptance outcomes, and MR status.
+Report the implementation result, review and acceptance outcomes, and merge request status.
 Distinguish local drafts from changes actually pushed or created remotely.

@@ -1,6 +1,6 @@
 ---
 name: github
-description: "Use for GitHub issues, comments on issues or merge requests, pushing branches, or merge request links."
+description: "Use for GitHub issues, comments on issues or merge requests, reading review threads, pushing branches, or merge request links."
 ---
 
 # GitHub
@@ -19,6 +19,7 @@ Find the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`
 
 - Issues: list, view, create, edit, label, comment, close, and reopen.
 - Comments on merge requests, through `gh api` on the `repos/OWNER/REPO/issues/` endpoints.
+- Reading merge requests and their review threads, only with the query under [Reading review threads](#reading-review-threads).
 - Editing your own comments, never other people's.
 - Pushing feature branches, with approval.
 
@@ -26,7 +27,7 @@ Find the repository with `gh repo view --json nameWithOwner --jq .nameWithOwner`
 
 - Merging, approving, reviewing, or closing merge requests.
 - Creating merge requests with `gh` or the API.
-- Any `gh pr` command, and any `pulls/` API endpoint.
+- Any `gh pr` command, any `pulls/` API endpoint, and any GraphQL mutation.
 - Force-pushing, or pushing to the default branch.
 
 ## Issues and comments
@@ -52,6 +53,34 @@ Find your comment, confirm its author is your login, then edit it:
 gh api user --jq .login
 gh api --paginate repos/OWNER/REPO/issues/NUMBER/comments --jq '.[] | {id, user: .user.login, body}'
 gh api -X PATCH repos/OWNER/REPO/issues/comments/COMMENT_ID -F body=@FILE
+```
+
+## Reading review threads
+
+`isResolved` tells which threads are still open. `headRefName` is the source branch.
+
+```sh
+gh api graphql --paginate -f owner=OWNER -f repo=REPO -F number=NUMBER -f query='
+query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      title
+      headRefName
+      reviewThreads(first: 50, after: $endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          isResolved
+          isOutdated
+          path
+          line
+          comments(first: 50) {
+            nodes { author { login } body url diffHunk }
+          }
+        }
+      }
+    }
+  }
+}'
 ```
 
 ## Merge requests
