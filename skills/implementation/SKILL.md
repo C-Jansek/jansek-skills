@@ -1,25 +1,46 @@
 ---
 name: implementation
-description: "Implement one fully specified ticket or actionable code-review comment, including review, verification, and commits."
+description: "Implement one specified work item, such as a ticket or an actionable code-review comment, including review, verification, and commits."
 ---
 
-Handle exactly one fully specified work item per invocation.
-A work item may be a ticket, a code change requested by a merge request review comment, or equivalent bounded work.
+Requires the `tdd` and `code-review` skills from [mattpocock/skills](https://github.com/mattpocock/skills). If they are not installed, tell the user and do not continue until they are.
 
-If the work item's goal or acceptance criteria are unclear, stop and report what is missing to the caller before changing code.
+Handle exactly one work item per invocation: a ticket, a change requested in a review comment, or equivalent bounded work.
 
-Before starting, capture the current commit as the fixed point for review and ensure the working tree is clean.
-If it is not clean, stop and report this to the caller.
+Before starting, make sure the working tree is clean; if it is not, stop and report this to the caller. Then record the current commit as the **fixed point**. Every commit after it belongs to this work item.
 
-Use `/tdd` where possible, at pre-agreed seams.
-Run typechecking and focused tests regularly, then run the full test suite once after the work and any review fixes are complete.
+## Cycle
 
-Implement the work item using this cycle:
+You write the code yourself, so whoever opens this session can steer the work.
 
-1. Implementor: Use a subagent to implement the work item and commit its changes with `/commit`.
-2. Reviewer: Use a subagent to run `/code-review` on the changes since the captured fixed point, passing the full work item as the spec. The reviewer must fix any findings and commit those fixes.
-3. Verifier: Use a subagent to verify the acceptance criteria one by one.
-   - If all criteria are met, verify the working tree is clean and the full test suite passes.
-   - If any criterion is unmet, return to step 1 with the unmet criteria and existing progress.
+1. **Implement** the work item, using the `tdd` skill where possible, at pre-agreed seams. Run typechecking and focused tests regularly. Commit with the `commit` skill, following [Commits](#commits).
+2. **Review** by running the `code-review` skill on the changes since the fixed point, with the full work item as the spec. Its reviewers only report. Fix the findings you agree with, and report the ones you leave.
+3. **Verify** with a fresh subagent that checks the acceptance criteria one by one and only reports. For a work item without separate criteria, such as a review comment, the requested change is the criterion.
 
-Return the work item's outcome and the commit hashes to the caller. Keep all commits from this invocation scoped to this work item.
+When a criterion is unmet, return to step 1. After three rounds with unmet criteria, stop and report them to the caller with the progress so far.
+
+When all criteria are met, run linting and formatting, and the full test suite if it takes less than five minutes; otherwise run just the focused tests. Then check that the working tree is clean.
+
+Where you cannot start subagents, do the review and verification yourself and say so in your report.
+
+## Commits
+
+- The size of the work item and the caller's instructions decide how many commits it gets.
+- Fold corrections from review and verification into the commits after the fixed point that they correct.
+- Leave the fixed point and everything before it as they are. When the work item corrects one of those earlier commits, add a new commit: a `--fixup` commit when the corrected commit is not yet in the default branch, so it can be folded in later, and an ordinary commit otherwise.
+
+## When you need the user
+
+**A decision the work item leaves open.** It is influential when it is hard to reverse, changes the design, or changes what users of the software notice.
+
+- Influential: ask the user, with your recommendation, and wait for the answer.
+- Otherwise: choose the option that is easiest to reverse, and report it.
+- When the caller says the user is away: choose in both cases, and report the decision with its alternative.
+
+**Something only the user can do**, such as providing access or approving a write. Finish everything that does not depend on it. If the work item cannot be completed without it, stop and report to the caller what is needed and how far you are.
+
+Ask in this session when the user can reply here. Otherwise return the question to the caller.
+
+## Report
+
+Return to the caller: the outcome, the fixed point and the commit hashes, the decisions you took without the user, the review findings you left, and the test results, saying whether the full suite ran.

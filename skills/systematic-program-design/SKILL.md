@@ -3,7 +3,7 @@ name: systematic-program-design
 description: "Derive code from intent with the Systematic Program Design recipe: purpose, signature, examples, template, wish list. Use when designing new code or types before implementing them, or when the user mentions SPD, a design recipe, or a wish list."
 ---
 
-Requires the `tdd` skill (from mattpocock/skills, or vendored in bee-skilled). If it is not installed, tell the user and do not continue until it is.
+Requires the `tdd` skill from [mattpocock/skills](https://github.com/mattpocock/skills). If it is not installed, tell the user and do not continue until it is.
 
 Derive the implementation from the intent instead of inventing it. Read [CONCEPT.md](CONCEPT.md) when you need the reasoning behind the recipe or have to explain it.
 

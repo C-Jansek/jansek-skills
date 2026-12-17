@@ -1,0 +1,5 @@
+interface:
+  display_name: "Frontier review"
+  short_description: "Review a branch commit by commit while a subsession fixes feedback"
+policy:
+  allow_implicit_invocation: true

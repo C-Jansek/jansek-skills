@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Tests for `frontier` and `check-each`, in throwaway repositories.
+set -euo pipefail
+
+scripts="$(cd "$(dirname "$0")" && pwd -P)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/frontier-test.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+count=0
+
+frontier() { "$scripts/frontier" "$@"; }
+commit() { echo "$2" >> "$1"; git add -A; git commit -qm "$3"; }
+history() { git log --reverse --format=%s main..HEAD | paste -sd'|' -; }
+ok() { count=$((count + 1)); echo "ok   $1"; }
+equal() {
+  if [[ "$2" != "$3" ]]; then
+    printf 'FAIL %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3"
+    exit 1
+  fi
+  ok "$1"
+}
+refuses() {
+  local name="$1" expected="$2" output
+  shift 2
+  if output="$("$@" 2>&1)"; then echo "FAIL $name: it succeeded"; exit 1; fi
+  if [[ "$output" != *"$expected"* ]]; then echo "FAIL $name: $output"; exit 1; fi
+  ok "$name"
+}
+repository() {
+  rm -rf "$work/a repo"
+  mkdir "$work/a repo"
+  cd "$work/a repo"
+  git init -qb main
+  commit base 0 base
+  git switch -qc feature
+  commit a 1 A; commit b 1 B; commit c 1 C; commit d 1 D
+}
+
+repository
+equal "the hook is silent without a review" "" "$(frontier status --hook)"
+equal "the hook is silent outside a repository" "" "$(cd "$work" && frontier status --hook)"
+refuses "status needs a review" "no review in progress" frontier status
+frontier start main > /dev/null
+refuses "a second start is refused" "already in progress" frontier start main
+
+commit d 2 "fixup! D"; commit a 2 "fixup! A"; commit c 2 "fixup! C"
+tree="$(git rev-parse 'HEAD^{tree}')"
+refuses "advance waits for fold" "run \`frontier fold\`" frontier advance
+frontier fold > /dev/null
+equal "fold keeps the frontier's fixup right behind it" "A|fixup! A|B|C|D" "$(history)"
+equal "fold does not change the code" "$tree" "$(git rev-parse 'HEAD^{tree}')"
+equal "a folded fixup is part of its commit" "c" "$(git show --format= --name-only HEAD~1)"
+tip="$(git rev-parse HEAD)"
+frontier fold > /dev/null
+equal "folding again changes nothing" "$tip" "$(git rev-parse HEAD)"
+
+frontier note "only for A"; frontier note --keep "for all"
+frontier advance > /dev/null
+equal "advance folds the approved fixup" "A|B|C|D" "$(history)"
+equal "advance moves one commit" "1" "$(frontier status | grep -c 'FRONTIER.* B$')"
+equal "advance keeps only whole-review notes" "1" "$(frontier status | grep -c 'only for A\|for all')"
+equal "advance does not change the code" "$tree" "$(git rev-parse 'HEAD^{tree}')"
+frontier doing "pass 2"
+equal "the hook prints where we are" "1" "$(frontier status --hook | grep -c 'Doing: pass 2')"
+
+commit a 3 "fixup! A"; commit b 2 "fixup! fixup! B"
+frontier fold > /dev/null
+equal "fixups of approved commits stay pending too" "A|B|fixup! A|fixup! fixup! B|C|D" "$(history)"
+frontier advance > /dev/null
+equal "they fold into their own commits" "A|B|C|D" "$(history)"
+
+echo 3 >> c; git add -A
+git commit -q --allow-empty -m "amend! C" -m "C, renamed"
+frontier fold > /dev/null; frontier advance > /dev/null
+equal "an amend! commit replaces the message" "A|B|C, renamed|D" "$(history)"
+equal "advance survives a renamed frontier" "1" "$(frontier status | grep -c 'FRONTIER.* D$')"
+git rebase -q --force-rebase main
+equal "the frontier survives an outside rebase" "1" "$(frontier status | grep -c 'FRONTIER.* D$')"
+equal "the last advance says the branch is approved" "1" "$(frontier advance | grep -c 'whole branch is approved')"
+echo x >> a
+refuses "uncommitted changes are refused" "uncommitted changes" frontier fold
+git checkout -q a
+git switch -q main
+refuses "another branch is refused" "the review is on branch" frontier status
+git switch -q feature
+frontier finish > /dev/null
+equal "finish ends the review" "" "$(frontier status --hook)"
+
+repository
+commit e 1 E; commit e 2 "E two"
+frontier start main --commit HEAD~2 > /dev/null
+equal "start can begin at a later commit" "1" "$(frontier status | grep -c 'FRONTIER.* D$')"
+printf '9\n' > e; git add -A; git commit -qm "fixup! E"
+tip="$(git rev-parse HEAD)"
+refuses "a conflict names the file" "  e" frontier fold
+git rebase --abort
+equal "aborting a conflict restores the branch" "$tip" "$(git rev-parse HEAD)"
+equal "the review survives an aborted fold" "1" "$(frontier status | grep -c 'FRONTIER.* D$')"
+frontier fold > /dev/null 2>&1 || true
+printf '9\n' > e; git add -A; GIT_EDITOR=true git rebase --continue > /dev/null 2>&1 || true
+if [[ -d "$(git rev-parse --git-path rebase-merge)" ]]; then
+  printf '9\n' > e; git add -A; GIT_EDITOR=true git rebase --continue > /dev/null 2>&1 || true
+fi
+equal "a resolved conflict can continue" "feature" "$(git branch --show-current)"
+equal "repeating fold after a conflict works" "1" "$(frontier fold | grep -c 'FRONTIER.* D$')"
+
+repository
+commit a 9 A
+refuses "duplicate subjects are refused" "share the subject" frontier start main
+repository
+commit a 9 "fixup! Nothing"
+refuses "a fixup without a commit is refused" "no commit after the base" frontier start main
+
+repository
+equal "check-each passes" "4" "$("$scripts/check-each" main -- test -f a | grep -c '^ok$')"
+refuses "check-each names the failing commit" " A" "$scripts/check-each" main -- test -f b
+mkdir shared; touch shared/x
+equal "check-each links untracked paths" "4" "$("$scripts/check-each" --link shared main -- test -f shared/x | grep -c '^ok$')"
+refuses "check-each needs commits" "no commits after" "$scripts/check-each" HEAD -- true
+
+echo "$count checks passed"

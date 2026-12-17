@@ -1,8 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SKILLS_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+SKILLS_DIR="$(cd -P "$(dirname "$0")/../.." && pwd)"
 USER_SKILLS_DIR="$HOME/.agents/skills"
+
+relink=false
+case "$#:${1:-}" in
+  0:) ;;
+  1:--relink) relink=true ;;
+  *)
+    echo "Usage: link-skills.sh [--relink]" >&2
+    echo "  --relink  repoint symlinks to a same-named skill in another checkout" >&2
+    exit 1
+    ;;
+esac
+
+# True when the symlink resolves to a skill directory with the given name.
+points_at_same_named_skill() {
+  local resolved
+  resolved=$(cd -P "$1" 2>/dev/null && pwd) || return 1
+  [ "$(basename "$resolved")" = "$2" ] && [ -f "$resolved/SKILL.md" ]
+}
 
 if [ ! -d "$SKILLS_DIR" ]; then
   echo "Error: skills directory not found at $SKILLS_DIR" >&2
@@ -12,6 +30,7 @@ fi
 mkdir -p "$USER_SKILLS_DIR"
 
 linked=0
+relinked=0
 skipped=0
 warned=0
 
@@ -32,6 +51,11 @@ for skill_dir in "$SKILLS_DIR"/*/; do
     if [ "${current_link%/}" = "$skill_dir" ]; then
       echo "OK: $skill_name (already linked)"
       skipped=$((skipped + 1))
+    elif [ "$relink" = true ] && points_at_same_named_skill "$target" "$skill_name"; then
+      # -n replaces the symlink itself instead of writing inside the directory it points at.
+      ln -sfn "$skill_dir" "$target"
+      echo "RELINKED: $skill_name (was: $current_link)"
+      relinked=$((relinked + 1))
     else
       echo "WARN: $skill_name (symlink points elsewhere: $current_link)"
       warned=$((warned + 1))
@@ -47,4 +71,4 @@ for skill_dir in "$SKILLS_DIR"/*/; do
 done
 
 echo ""
-echo "Done: $linked linked, $skipped already ok, $warned warnings"
+echo "Done: $linked linked, $relinked relinked, $skipped already ok, $warned warnings"

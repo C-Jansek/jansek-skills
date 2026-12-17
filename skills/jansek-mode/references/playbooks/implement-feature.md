@@ -11,35 +11,35 @@ Handle one bounded work item.
 ## Process
 ### Specify
 
-Invoke `/specify` with the issue and repository context.
+Invoke the `specify` skill with the issue and repository context.
 Stop and ask the user to approve the specification and acceptance criteria before implementation.
 Present any proposed issue-tracker write operation and wait for explicit approval.
 
 ### Implement
 
-Invoke `/implementation` with the issue, agreed specification and criteria, and relevant codebase context.
+Invoke the `implementation` skill with the issue, agreed specification and criteria, and relevant codebase context.
 Let it capture its fixed point and keep its built-in review and test verification.
 If it cannot complete, resolve the blocker with the user before proceeding.
 
 ### Joint review
 
-After implementation completes, invoke `/joint-code-review` with the issue/specification, local diff, and implementation results.
+After implementation completes, invoke the `joint-code-review` skill with the issue/specification, local diff, and implementation results.
 Stop and get the user's explicit approval before proceeding.
-Route agreed findings through `/implementation`, then repeat this step on the updated diff.
+Route agreed findings through the `implementation` skill, then repeat this step on the updated diff.
 
 ### Acceptance
 
-Invoke `/acceptance-criteria` with the agreed criteria and actual changes.
-Pass its flows to `/verify-acceptance-criteria`.
+Invoke the `acceptance-criteria` skill with the agreed criteria and actual changes.
+Pass its flows to the `verify-acceptance-criteria` skill.
 Review the outcome with the user.
-If criteria failed or remain unchecked, agree whether to fix and reverify or carry them as explicit limitations before preparing the MR.
+If criteria failed or remain unchecked, agree whether to fix and reverify or carry them as explicit limitations before preparing the merge request.
 
-### MR draft
+### Merge request draft
 
-Invoke `/merge-request` with the issue, final diff, test results, and acceptance outcomes.
+Invoke the `merge-request` skill with the issue, final diff, test results, and acceptance outcomes.
 Review the draft with the user and post only after approval.
 
 ## Outcome
 
-Report the implementation result, review and acceptance outcomes, and MR status.
+Report the implementation result, review and acceptance outcomes, and merge request status.
 Distinguish local drafts from changes actually pushed or created remotely.

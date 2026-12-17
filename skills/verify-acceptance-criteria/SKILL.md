@@ -3,7 +3,7 @@ name: verify-acceptance-criteria
 description: Use when a playbook or user asks to manually verify acceptance flows with the user, recording outcomes one flow at a time and handling selectively blocked checks.
 ---
 
-Guide the user through the acceptance flows produced by `/acceptance-criteria`. This first version is interactive and manual: present one flow at a time, wait for the user's result, and keep an accurate record. Do not claim to have operated a browser or run a check that you did not perform.
+Guide the user through the acceptance flows produced by the `acceptance-criteria` skill. This first version is interactive and manual: present one flow at a time, wait for the user's result, and keep an accurate record. Do not claim to have operated a browser or run a check that you did not perform.
 
 ## Start
 
@@ -26,5 +26,3 @@ Present exactly one flow at a time, with its setup, numbered actions, and expect
 ## Finish
 
 Report counts and outcomes for passed, failed, skipped, and not-run flows. Include failure evidence, reasons for skips or stopping, and any manual checks that remain. Distinguish observed results from expectations.
-
-[//]: # (This version is deliberately manual. Browser automation research remains open. When flow verification is automated, run every flow even when an earlier failure suggests a shared cause; record the observed failures rather than treating them as certain in advance. See `.thoughts/execution/ideas.md`.)

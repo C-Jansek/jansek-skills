@@ -1,0 +1,5 @@
+interface:
+  display_name: "While I Am Gone"
+  short_description: "Implement unblocked issues unattended, queue what needs the user"
+policy:
+  allow_implicit_invocation: false

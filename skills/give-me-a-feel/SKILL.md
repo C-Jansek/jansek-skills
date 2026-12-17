@@ -1,11 +1,15 @@
 ---
 name: give-me-a-feel
 description: Use when the user needs a compact visual explanation of a code change; choose a useful diagram, tree, pseudocode sketch, or diff.
+metadata:
+  credits:
+    skill: show-me
+    author: Dex Horthy
+    organisation: Humanlayer
+    url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
 ---
 
 Help the user quickly understand what changed. Choose the smallest visual representation that exposes the relevant behavior, structure, or ownership. Keep it next to the short explanation it supports; omit irrelevant detail.
-
-[//]: # (This initial version adapts the diagramming guidance and examples from `/pr`. The roadmap tracks replacing this copy with a purpose-built skill.)
 
 ## Choose a representation
 
@@ -28,25 +32,25 @@ on(save)
 ```
 
 ```text
-submitForm
-  createSession
-    persistPrompt
-    launchAgent
-  navigateToSession
+saveForm
+  createItem
+    persistDraft
+    launchJob
+  navigateToItem
 ```
 
 ```text
-<SessionPage>
-  useSessionEvents()
-  <SessionToolbar>
-    <RunSkillButton />
-  <SessionTimeline />
+<ItemPage>
+  useItemEvents()
+  <ItemToolbar>
+    <ActionButton />
+  <ItemTimeline />
 ```
 
 ```text
 src/
 ├── commands/       # parses user actions
-├── sessions/       # owns session state
+├── items/          # owns item state
 └── transport/      # sends API requests
 ```
 
@@ -54,26 +58,26 @@ src/
 sequenceDiagram
     participant User
     participant UI
-    participant Daemon
+    participant Server
     User->>UI: choose command
-    UI->>Daemon: send expanded prompt
-    Daemon-->>UI: stream result
+    UI->>Server: send request
+    Server-->>UI: stream result
 ```
 
 ```diff
- <SessionPage>
-   useSessionEvents()
-   <SessionToolbar>
-+    <RunSkillButton />
-   <SessionTimeline>
-+    <SkillResultCard />
+ <ItemPage>
+   useItemEvents()
+   <ItemToolbar>
++    <ActionButton />
+   <ItemTimeline>
++    <ResultCard />
 ```
 
 ```diff
  src/
  ├── commands/
-+│   └── show-me.ts       # expands the slash command
- ├── sessions/
++│   └── export.ts        # expands the slash command
+ ├── items/
 -└── transport.ts
 +└── transport/
 +    ├── client.ts
@@ -81,20 +85,20 @@ sequenceDiagram
 ```
 
 ```diff
- submitForm
-   createSession
-     persistPrompt
-+    expandSkillCommand
-     launchAgent
--  navigateToSession
-+  navigateToSession
+ saveForm
+   createItem
+     persistDraft
++    expandCommand
+     launchJob
+-  navigateToItem
++  navigateToItem
 +    subscribeToEvents
 ```
 
 ```ts
-function expandSkill(command: string): string {
-  const skillName = command.slice(1);
-  return `use the ${skillName} skill`;
+function expandCommand(command: string): string {
+  const commandName = command.slice(1);
+  return `run ${commandName}`;
 }
 ```
 
@@ -113,5 +117,5 @@ Use one representation or several only when each adds clarity; avoid overwhelmin
 ## Boundaries
 
 - Base the explanation on the supplied diff and verified code context. Mark uncertainty; do not invent unseen structure.
-- Explain the change, not whether it is correct. Use `/joint-code-review` for a review.
+- Explain the change, not whether it is correct. Use the `code-review` skill for a review.
 - Do not force a diagram when a concise diff or plain explanation is clearer.

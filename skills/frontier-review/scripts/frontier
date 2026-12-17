@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Track and move the review frontier of a branch.
+
+History during a review, oldest first:
+
+    approved commits | frontier commit | pending fixups | unreviewed commits
+
+The state lives in the git directory, so it survives a compaction, is never
+committed, and is separate for each worktree.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PREFIX = re.compile(r"^(?:fixup|amend|squash)! ")
+BACKUP = "refs/frontier-review/before-last-rewrite"
+
+
+def fail(message):
+    sys.exit(f"frontier: {message}")
+
+
+def run_git(*args, variables=None):
+    return subprocess.run(["git", *args], capture_output=True, text=True, env=variables)
+
+
+def git(*args):
+    result = run_git(*args)
+    if result.returncode != 0:
+        fail(result.stderr.strip() or f"git {' '.join(args)} failed")
+    return result.stdout.rstrip("\n")
+
+
+def state_path():
+    return Path(git("rev-parse", "--path-format=absolute", "--git-path", "frontier-review.json"))
+
+
+def load():
+    path = state_path()
+    if not path.exists():
+        fail("no review in progress here; begin one with `frontier start <base>`")
+    return json.loads(path.read_text())
+
+
+def save(state):
+    state_path().write_text(json.dumps(state, indent=2) + "\n")
+
+
+class Commit:
+    def __init__(self, sha, subject):
+        self.sha = sha
+        self.subject = subject
+        self.is_fixup = bool(PREFIX.match(subject))
+        self.target_subject = subject
+        while PREFIX.match(self.target_subject):
+            self.target_subject = PREFIX.sub("", self.target_subject, count=1)
+
+    def __str__(self):
+        return f"{self.sha[:9]} {self.subject}"
+
+
+class Stack:
+    """The commits under review, split around the frontier."""
+
+    def __init__(self, base):
+        self.base = git("merge-base", base, "HEAD")
+        if git("rev-list", "--merges", f"{self.base}..HEAD"):
+            fail("the branch contains merge commits; rebase it onto the base first")
+        lines = git("log", "--reverse", "--format=%H%x00%s", f"{self.base}..HEAD").splitlines()
+        self.commits = [Commit(*line.split("\0", 1)) for line in lines]
+        self.originals = [commit for commit in self.commits if not commit.is_fixup]
+        if not self.originals:
+            fail("there are no commits to review after the base")
+        self.by_subject = {}
+        for commit in self.originals:
+            if commit.subject in self.by_subject:
+                fail(f"two commits share the subject '{commit.subject}'; reword one, fixups find their commit by subject")
+            self.by_subject[commit.subject] = commit
+        for commit in self.commits:
+            if commit.is_fixup and commit.target_subject not in self.by_subject:
+                fail(f"no commit after the base matches '{commit.subject}'")
+        self.place(0)
+
+    def place(self, position):
+        self.position = position
+        self.frontier = self.originals[position]
+        self.reviewed = self.originals[: position + 1]
+        self.unreviewed = self.originals[position + 1 :]
+        return self
+
+    def fixups_of(self, commits):
+        targets = {commit.subject for commit in commits}
+        return [commit for commit in self.commits if commit.is_fixup and commit.target_subject in targets]
+
+    def folded(self, commits):
+        steps = []
+        for commit in commits:
+            steps.append(("pick", commit))
+            for fixup in self.fixups_of([commit]):
+                steps.append(("fixup -C" if fixup.subject.startswith("amend! ") else "fixup", fixup))
+        return steps
+
+
+def stack_of(state):
+    branch = git("branch", "--show-current")
+    if branch != state["branch"]:
+        fail(f"the review is on branch '{state['branch']}', but '{branch or 'a detached HEAD'}' is checked out")
+    stack = Stack(state["base"])
+    for matches in (
+        lambda commit: commit.sha == state["frontier"],
+        lambda commit: commit.subject == state["subject"],
+    ):
+        for position, commit in enumerate(stack.originals):
+            if matches(commit):
+                return stack.place(position)
+    fail(f"the frontier commit '{state['subject']}' is gone; point at its replacement with `frontier set <commit>`")
+
+
+def point_at(state, commit):
+    state["frontier"] = commit.sha
+    state["subject"] = commit.subject
+
+
+def move_to(state, revision):
+    sha = git("rev-parse", "--verify", f"{revision}^{{commit}}")
+    for commit in Stack(state["base"]).originals:
+        if commit.sha == sha:
+            point_at(state, commit)
+            return
+    fail(f"{revision} is not a reviewable commit on this branch")
+
+
+def require_clean():
+    if git("status", "--porcelain", "--untracked-files=no"):
+        fail("the working tree has uncommitted changes; commit them first")
+
+
+def rewrite(stack, steps, sign):
+    """Replay the branch as `steps`, starting at the first commit that changes."""
+    unchanged = 0
+    for (action, commit), current in zip(steps, stack.commits):
+        if action != "pick" or commit.sha != current.sha:
+            break
+        unchanged += 1
+    if unchanged == len(steps):
+        return
+    while unchanged and steps[unchanged][0] != "pick":
+        unchanged -= 1
+    onto = steps[unchanged - 1][1].sha if unchanged else stack.base
+
+    before = git("rev-parse", "HEAD")
+    git("update-ref", BACKUP, before)
+    with tempfile.NamedTemporaryFile("w", suffix=".todo", delete=False) as todo:
+        todo.write("".join(f"{action} {commit.sha}\n" for action, commit in steps[unchanged:]))
+    variables = dict(os.environ)
+    variables.update(FRONTIER_TODO=todo.name, GIT_SEQUENCE_EDITOR='cp "$FRONTIER_TODO"', GIT_EDITOR="true")
+    options = ["-c", "rebase.updateRefs=false", "-c", "rebase.autoStash=false", "-c", "rebase.autoSquash=false"]
+    signing = [] if sign else ["--no-gpg-sign"]
+    result = run_git(*options, "rebase", "-i", *signing, onto, variables=variables)
+    os.unlink(todo.name)
+
+    if result.returncode != 0:
+        conflicts = git("diff", "--name-only", "--diff-filter=U").splitlines()
+        if not conflicts:
+            run_git("rebase", "--abort")
+            fail(f"the rebase failed and was undone, nothing changed:\n{result.stderr.strip()}")
+        files = "\n".join(f"  {name}" for name in conflicts)
+        fail(
+            f"conflict in:\n{files}\n"
+            "Resolve it, `git add` the files, run `git rebase --continue`, then repeat this command.\n"
+            f"Check the result with `git diff {BACKUP} HEAD`.\n"
+            "`git rebase --abort` goes back to where you were."
+        )
+    if git("rev-parse", f"{before}^{{tree}}") != git("rev-parse", "HEAD^{tree}"):
+        print(f"WARNING: the code at the tip changed. Inspect `git diff {BACKUP} HEAD`.\n")
+
+
+def start(args):
+    if state_path().exists():
+        fail("a review is already in progress here; see `frontier status`, or drop it with `frontier finish`")
+    branch = git("branch", "--show-current")
+    if not branch:
+        fail("check out the branch to review first")
+    state = {"branch": branch, "base": args.base, "doing": "pass 1 (shape)", "notes": []}
+    point_at(state, Stack(args.base).frontier)
+    if args.commit:
+        move_to(state, args.commit)
+    save(state)
+    show(state)
+
+
+def set_frontier(args):
+    state = load()
+    move_to(state, args.commit)
+    save(state)
+    show(state)
+
+
+def status(args):
+    if not args.hook:
+        show(load())
+        return
+    if run_git("rev-parse", "--git-dir").returncode != 0 or not state_path().exists():
+        return
+    print("A frontier review is in progress. Invoke the `frontier-review` skill and resume from this state:\n")
+    try:
+        show(load())
+    except SystemExit as problem:
+        print(problem)
+
+
+def show(state):
+    stack = stack_of(state)
+    print(f"Review of '{state['branch']}' since {state['base']}: commit {stack.position + 1} of {len(stack.originals)}")
+    print(f"Doing: {state['doing']}\n")
+    for commit in stack.reviewed[:-1]:
+        print(f"  approved    {commit}")
+    print(f"  FRONTIER    {stack.frontier}")
+    for commit in stack.fixups_of(stack.reviewed):
+        print(f"  pending     {commit}")
+    for commit in stack.unreviewed:
+        print(f"  unreviewed  {commit}")
+    for commit in stack.fixups_of(stack.unreviewed):
+        print(f"  TO FOLD     {commit}")
+    if state["notes"]:
+        print("\nNotes:")
+        for number, entry in enumerate(state["notes"], 1):
+            print(f"  {number}. {entry['text']}{' (whole review)' if entry['keep'] else ''}")
+
+
+def doing(args):
+    state = load()
+    state["doing"] = args.text
+    save(state)
+
+
+def note(args):
+    state = load()
+    if args.done is not None:
+        if not 1 <= args.done <= len(state["notes"]):
+            fail(f"there is no note {args.done}")
+        state["notes"].pop(args.done - 1)
+    elif args.text:
+        state["notes"].append({"text": args.text, "keep": args.keep})
+    else:
+        fail("give the note's text, or --done <number>")
+    save(state)
+
+
+def fold(args):
+    state = load()
+    require_clean()
+    stack = stack_of(state)
+    waiting = [("pick", commit) for commit in stack.reviewed + stack.fixups_of(stack.reviewed)]
+    rewrite(stack, waiting + stack.folded(stack.unreviewed), args.sign)
+    point_at(state, Stack(state["base"]).place(stack.position).frontier)
+    save(state)
+    show(state)
+
+
+def advance(args):
+    state = load()
+    require_clean()
+    stack = stack_of(state)
+    if stack.fixups_of(stack.unreviewed):
+        fail("some fixups of unreviewed commits are not folded yet; run `frontier fold` first")
+    rewrite(stack, stack.folded(stack.originals), args.sign)
+    last = not stack.unreviewed
+    position = stack.position if last else stack.position + 1
+    point_at(state, Stack(state["base"]).place(position).frontier)
+    state["doing"] = "every commit is approved" if last else "pass 1 (shape)"
+    state["notes"] = [entry for entry in state["notes"] if entry["keep"]]
+    save(state)
+    if last:
+        print("That was the last commit: the whole branch is approved. Close the review with `frontier finish`.\n")
+    show(state)
+
+
+def finish(_args):
+    load()
+    state_path().unlink()
+    print("Review closed. The commits are untouched.")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="frontier", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    command = commands.add_parser("start", help="begin a review of the commits after <base>")
+    command.add_argument("base")
+    command.add_argument("--commit", help="start at this commit; everything before it counts as approved")
+    command.set_defaults(run=start)
+
+    command = commands.add_parser("status", help="show the frontier, pending fixups and notes")
+    command.add_argument("--hook", action="store_true", help="print a resume prompt, or nothing without a review")
+    command.set_defaults(run=status)
+
+    command = commands.add_parser("doing", help="record the current step")
+    command.add_argument("text")
+    command.set_defaults(run=doing)
+
+    command = commands.add_parser("note", help="remember something past a compaction")
+    command.add_argument("text", nargs="?")
+    command.add_argument("--keep", action="store_true", help="keep it for the whole review, not only this commit")
+    command.add_argument("--done", type=int, metavar="N", help="remove note N")
+    command.set_defaults(run=note)
+
+    command = commands.add_parser("set", help="point the frontier at another commit, such as after splitting it")
+    command.add_argument("commit")
+    command.set_defaults(run=set_frontier)
+
+    for name, action, text in (
+        ("fold", fold, "fold fixups of unreviewed commits; line up the others behind the frontier"),
+        ("advance", advance, "fold the approved fixups and move the frontier one commit forward"),
+    ):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("--no-gpg-sign", dest="sign", action="store_false", help="rewrite without signing")
+        command.set_defaults(run=action)
+
+    command = commands.add_parser("finish", help="forget the review; commits stay as they are")
+    command.set_defaults(run=finish)
+
+    args = parser.parse_args()
+    args.run(args)
+
+
+main()

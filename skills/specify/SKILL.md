@@ -3,6 +3,8 @@ name: specify
 description: Mould a raw idea into an issue ready to pick up by a human or agent. Use when a feature or issue requires more information before implementation.
 ---
 
+Requires the `grilling` skill from [mattpocock/skills](https://github.com/mattpocock/skills). If it is not installed, tell the user and do not continue until it is.
+
 A raw idea comes in. Before it can be implemented, the following must be made clear in order:
 
 1. What is the goal of this change?
@@ -13,7 +15,7 @@ We store this information in the configured issue tracker. If there is none conf
 
 ### Goal of the change
 
-Find out the goal of the change by /grilling the user.
+Find out the goal of the change by using the `grilling` skill on the user.
 This can be fixing a bug in the system, filling an additional need the user has, refactoring existing functionality etc.
 
 ### Define the interface
@@ -25,7 +27,7 @@ Now use a subagent to explore the codebase to see how this interface aligns with
 - What are the existing data structures connected to this goal?
 - What are the existing modules and (testing) seams?
 
-Then finalize the interface with them using /grilling. The interface consists of:
+Then finalize the interface with them using the `grilling` skill. The interface consists of:
 
 - Modeling any data structure(s) that need to be added/changed
 - Modeling any modules and public entrypoints to the modules that need to be added/changed.
@@ -38,9 +40,7 @@ It must also include automated tests along the interface boundaries to verify th
 
 Make a proposal and then refine it together with the user.
 
-Verification methods you can use:
-- Automated tests
-- User flows derived from the goal of the change (automated, tested by agent, tested manually by human)
+For user-visible behavior, use the `acceptance-criteria` skill to derive the user flows from the intended changes.
 
 ### Store an artifact
 
