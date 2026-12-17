@@ -1,5 +1,5 @@
 interface:
   display_name: "Implementation"
-  short_description: "Implement and verify one ticket or actionable review comment"
+  short_description: "Implement, review and verify one specified work item"
 policy:
   allow_implicit_invocation: true
