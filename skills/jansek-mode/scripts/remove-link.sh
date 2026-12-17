@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SKILLS_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+SKILLS_DIR="$(cd -P "$(dirname "$0")/../.." && pwd)"
 USER_SKILLS_DIR="$HOME/.agents/skills"
 
 if [ ! -d "$SKILLS_DIR" ]; then
@@ -11,6 +11,11 @@ fi
 
 if [ ! -d "$USER_SKILLS_DIR" ]; then
   echo "Error: global skills directory not found at $USER_SKILLS_DIR" >&2
+  exit 1
+fi
+
+if [ "$#" -ne 1 ]; then
+  echo "Usage: remove-link.sh <name-of-skill>" >&2
   exit 1
 fi
 

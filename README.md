@@ -16,10 +16,9 @@ Enjoy!
 
 ## Jansek mode
 
-Start any request prefixed by /jansek-mode.
+Start any request by invoking the `jansek-mode` skill.
 The skill will choose from the correct playbook to act on your request.
 The playbook will guide the agent to handle the request, using reusable skills for parts of the request.
-
 
 ## Skill types
 
@@ -47,13 +46,22 @@ The difference is that the model-invoked processes are only the reusable parts.
 
 > Ensure you have installed [mattpocock/skills](https://github.com/mattpocock/skills), as this project depends on it.
 
-Clone the repo, then symlink skills to your user skills directory:
+Clone the repo, then symlink the skills to your user skills directory:
 
 ```bash
 ./skills/jansek-mode/scripts/link-skills.sh
 ```
 
 Skills land in `~/.agents/skills/`. Run again after pulling new skills. It will not remove old skills.
+
+The script warns about a symlink that points elsewhere and leaves it as is.
+To repoint symlinks to a same-named skill in another checkout, run:
+
+```bash
+./skills/jansek-mode/scripts/link-skills.sh --relink
+```
+
+It never replaces a real directory.
 
 ## Development
 
@@ -66,10 +74,10 @@ Skills land in `~/.agents/skills/`. Run again after pulling new skills. It will 
 To create a new skill, you can ask an agent:
 
 ```md
-/jansek-mode create a new skill for me named code review
+Use the jansek-mode skill to create a new skill for me named code review
 ```
 
-Or you can bootstrap the new SKILL.md file and the openai.yml config file yourself:
+Or you can bootstrap the new `SKILL.md` file and the `openai.yaml` config file yourself:
 
 ```bash
 ./skills/jansek-mode/scripts/new-skill.sh name-of-skill
