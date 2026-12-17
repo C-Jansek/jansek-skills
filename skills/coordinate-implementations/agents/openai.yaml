@@ -1,5 +1,5 @@
 interface:
   display_name: "Coordinate implementations"
-  short_description: "Implement specified tickets in dependency order and create a PR"
+  short_description: "Implement several work items in order, each in its own session"
 policy:
-  allow_implicit_invocation: false
+  allow_implicit_invocation: true
