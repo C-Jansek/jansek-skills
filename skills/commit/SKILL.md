@@ -11,4 +11,4 @@ A commit has a message which explains the change and the rationale behind the ch
 The message title describes broadly what changed. It should be short, as to be scannable in one sentence (<70 characters).
 The message body goes more in depth, describing why something changed. It might also include an expansion of the title in more depth. It can also mention unexpected changes part of the commit.
 
-Agents must use /commit-attribution.
+Agents must use the `commit-attribution` skill.
